@@ -1,0 +1,37 @@
+---
+- name: Install system packages
+  apt:
+    name: "{{ ubuntu_packages }}"
+  when: ansible_os_family == 'Debian'
+
+- name: bind9 config
+  template:
+    dest: /etc/bind/named.conf
+    src: named.conf.j2
+  notify: Restart bind9
+
+- name: Set resolv.conf in place of stub-resolv.conf
+  file:
+    dest: /etc/resolv.conf
+    src: /var/run/systemd/resolve/resolv.conf
+    force: True
+    state: link
+
+- name: Root hints
+  template:
+    dest: /etc/bind/root.hint
+    src: root.hint.j2
+  notify: Restart bind9
+
+- name: bind9 service
+  service:
+    name: bind9
+    enabled: True
+
+- name: Ensure directory writeable
+  file:
+    dest: "{{ bind9.directory }}"
+    mode: 02775
+    owner: root
+    group: bind
+    state: directory

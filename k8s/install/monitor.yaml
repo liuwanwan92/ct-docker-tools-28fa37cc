@@ -1,0 +1,74 @@
+# This is an example where https://monitor.$domain is hosted outside
+#  kubernetes. Specify its IP address in env var MONITOR_EXT_IP.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: $SERVICE_NAME
+  name: $SERVICE_NAME
+spec:
+  ports:
+  - { port: 80, targetPort: 80 }
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: $SERVICE_NAME
+subsets:
+  - addresses:
+    - ip: $MONITOR_EXT_IP
+    ports:
+    - { port: 80, name: monitor, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  labels:
+    app.kubernetes.io/name: $SERVICE_NAME
+  name: $SERVICE_NAME
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  tls:
+  - secretName: tls-$SERVICE_NAME
+    hosts:
+    - $SERVICE_NAME.$DOMAIN
+  rules:
+  - host: $SERVICE_NAME.$DOMAIN
+    http:
+      paths:
+      - path: /
+        backend:
+          service:
+            name: $SERVICE_NAME
+            port:
+              number: 80
+        pathType: Prefix
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: $SERVICE_NAME-totp
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/auth-url: http://$AUTHELIA_IP/api/verify
+    nginx.ingress.kubernetes.io/auth-signin: https://authtotp.$DOMAIN
+spec:
+  tls:
+  - secretName: tls-$SERVICE_NAME
+    hosts:
+    - $SERVICE_NAME.$DOMAIN
+  rules:
+  - host: $SERVICE_NAME.$DOMAIN
+    http:
+      paths:
+      - path: /NagiosQL/index.php
+        backend:
+          service:
+            name: $SERVICE_NAME
+            port:
+              number: 80
+        pathType: Prefix
